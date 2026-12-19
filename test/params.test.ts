@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { buildGoogleUrl, geoFor } from "../src/geo.js";
 import { decodeRedirect, normalizeParams } from "../src/search.js";
 import { paramsFromQuery, serve } from "../src/server.js";
-import { _clearProxyCache, exitProxy, resolveProxySource } from "../src/proxy.js";
+import { _clearProxyCache, exitProxy, probeProxy, resolveProxySource } from "../src/proxy.js";
+import { createServer } from "node:http";
 
 describe("normalizeParams", () => {
   it("fills defaults from the country", () => {
@@ -91,5 +92,28 @@ describe("serve", () => {
       if (saved.key !== undefined) process.env.SERP_API_KEY = saved.key;
       if (saved.open !== undefined) process.env.SERP_ALLOW_OPEN = saved.open;
     }
+  });
+});
+
+describe("probeProxy", () => {
+  it("returns the status the proxy gave a refused CONNECT", async () => {
+    let auth: string | undefined;
+    const proxy = createServer();
+    proxy.on("connect", (req, socket) => {
+      auth = req.headers["proxy-authorization"];
+      socket.end("HTTP/1.1 402 user reached limit\r\nConnection: close\r\n\r\n");
+    });
+    await new Promise<void>((r) => proxy.listen(0, "127.0.0.1", r));
+    const port = (proxy.address() as { port: number }).port;
+    try {
+      expect(await probeProxy({ server: `http://127.0.0.1:${port}`, username: "u", password: "p" })).toBe(402);
+      expect(auth).toBe("Basic " + Buffer.from("u:p").toString("base64"));
+    } finally {
+      proxy.close();
+    }
+  });
+
+  it("is undefined when nothing listens", async () => {
+    expect(await probeProxy({ server: "http://127.0.0.1:1" }, 2_000)).toBeUndefined();
   });
 });

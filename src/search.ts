@@ -1,6 +1,7 @@
 import { buildGoogleUrl, geoFor } from "./geo.js";
 import { originFromBreadcrumb, parseSerp, type ParsedSerp, type RawOrganic } from "./parse.js";
 import { ExitPool, type PoolOptions } from "./pool.js";
+import { exitProxy, newSessionId, probeProxy } from "./proxy.js";
 import type { Exit } from "./browser.js";
 import type { OrganicResult, SearchParams, SearchResult, SearchStatus } from "./types.js";
 
@@ -114,6 +115,7 @@ export async function googleSearch(params: SearchParams, opts: SearchOptions = {
   let exits = 0;
   let lastError = "";
   let refused = 0;
+  let probed = false;
   while (exits < maxExits && Date.now() < deadline) {
     exits++;
     let exit: Exit | undefined;
@@ -141,6 +143,24 @@ export async function googleSearch(params: SearchParams, opts: SearchOptions = {
       // The gateway refused the credentials (sub-user out of traffic, suspended): look it up again.
       if (/ERR_TUNNEL_CONNECTION_FAILED|ERR_INVALID_AUTH_CREDENTIALS|ERR_PROXY_AUTH|\b40[27]\b/.test(lastError)) {
         pool.forgetProxySource();
+        // Chrome hides why the tunnel was refused; ask the gateway once. Out of traffic or a wrong
+        // password will not change on the next IP, so say so and stop instead of burning the exits.
+        // Re-resolve first: a sub-user picked by API key gives way to another one with traffic left.
+        const left = deadline - Date.now();
+        const fresh = source && !probed && left > 1_000 ? await pool.proxySource().catch(() => null) : null;
+        if (fresh) {
+          probed = true;
+          const proxy = exitProxy(fresh, p.gl, newSessionId(), pool.opts.env)!;
+          const code = await probeProxy(proxy, Math.min(8_000, left));
+          if (code === 402 || code === 407) {
+            lastError =
+              code === 402
+                ? "The proxy answered 402: this sub-user has no traffic left. Add traffic in the ProxyHat dashboard or use another sub-user (PROXYHAT_SUBUSER)."
+                : "The proxy answered 407: the proxy username or password is wrong.";
+            log(`exit ${exits}: ${lastError}`);
+            break;
+          }
+        }
       }
     } finally {
       if (exit) await pool.release(exit, served);

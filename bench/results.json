@@ -1,0 +1,217 @@
+{
+  "summary": {
+    "date": "2026-12-19T15:27:00.972Z",
+    "searches": 20,
+    "with_results": 18,
+    "success_rate": 90,
+    "median_seconds": 21.8,
+    "p90_seconds": 78.6,
+    "mean_exits": 2.5,
+    "with_ai_overview": 14,
+    "filter": "high"
+  },
+  "rows": [
+    {
+      "q": "best proxy for web scraping",
+      "gl": "us",
+      "status": "ok",
+      "seconds": 103.1,
+      "exits_tried": 5,
+      "organic": 10,
+      "ai_overview": true,
+      "people_also_ask": 4
+    },
+    {
+      "q": "how to bypass cloudflare python",
+      "gl": "us",
+      "status": "ok",
+      "seconds": 19.6,
+      "exits_tried": 1,
+      "organic": 10,
+      "ai_overview": true,
+      "people_also_ask": 4
+    },
+    {
+      "q": "mcp server list",
+      "gl": "us",
+      "status": "ok",
+      "seconds": 19.6,
+      "exits_tried": 1,
+      "organic": 10,
+      "ai_overview": true,
+      "people_also_ask": 0
+    },
+    {
+      "q": "weather tomorrow",
+      "gl": "gb",
+      "status": "ok",
+      "seconds": 21.1,
+      "exits_tried": 1,
+      "organic": 10,
+      "ai_overview": false,
+      "people_also_ask": 1
+    },
+    {
+      "q": "cheap flights to lisbon",
+      "gl": "gb",
+      "status": "ok",
+      "seconds": 19.4,
+      "exits_tried": 1,
+      "organic": 10,
+      "ai_overview": true,
+      "people_also_ask": 4
+    },
+    {
+      "q": "playwright vs puppeteer",
+      "gl": "us",
+      "status": "ok",
+      "seconds": 21.3,
+      "exits_tried": 1,
+      "organic": 10,
+      "ai_overview": true,
+      "people_also_ask": 4
+    },
+    {
+      "q": "meilleur vpn 2026",
+      "gl": "fr",
+      "status": "ok",
+      "seconds": 50.1,
+      "exits_tried": 3,
+      "organic": 10,
+      "ai_overview": true,
+      "people_also_ask": 4
+    },
+    {
+      "q": "pizza berlin mitte",
+      "gl": "de",
+      "status": "ok",
+      "seconds": 21,
+      "exits_tried": 1,
+      "organic": 10,
+      "ai_overview": true,
+      "people_also_ask": 0
+    },
+    {
+      "q": "iphone 17 price",
+      "gl": "in",
+      "status": "ok",
+      "seconds": 25.8,
+      "exits_tried": 1,
+      "organic": 10,
+      "ai_overview": false,
+      "people_also_ask": 4
+    },
+    {
+      "q": "how many calories in an egg",
+      "gl": "us",
+      "status": "blocked",
+      "seconds": 71.8,
+      "exits_tried": 8,
+      "organic": 0,
+      "ai_overview": false,
+      "people_also_ask": 0,
+      "error": "Google refused this IP (/sorry captcha)."
+    },
+    {
+      "q": "javascript array flat",
+      "gl": "us",
+      "status": "ok",
+      "seconds": 22.3,
+      "exits_tried": 1,
+      "organic": 10,
+      "ai_overview": true,
+      "people_also_ask": 4
+    },
+    {
+      "q": "seo agency sydney",
+      "gl": "au",
+      "status": "ok",
+      "seconds": 27.6,
+      "exits_tried": 1,
+      "organic": 10,
+      "ai_overview": true,
+      "people_also_ask": 4
+    },
+    {
+      "q": "que es un proxy residencial",
+      "gl": "es",
+      "status": "blocked",
+      "seconds": 50.5,
+      "exits_tried": 8,
+      "organic": 0,
+      "ai_overview": false,
+      "people_also_ask": 0,
+      "error": "Google refused this IP (/sorry captcha)."
+    },
+    {
+      "q": "melhor notebook para programar",
+      "gl": "br",
+      "status": "ok",
+      "seconds": 33,
+      "exits_tried": 2,
+      "organic": 10,
+      "ai_overview": false,
+      "people_also_ask": 4
+    },
+    {
+      "q": "toronto raptors schedule",
+      "gl": "ca",
+      "status": "ok",
+      "seconds": 78.6,
+      "exits_tried": 5,
+      "organic": 10,
+      "ai_overview": true,
+      "people_also_ask": 4
+    },
+    {
+      "q": "python requests timeout",
+      "gl": "us",
+      "status": "ok",
+      "seconds": 69.6,
+      "exits_tried": 3,
+      "organic": 10,
+      "ai_overview": true,
+      "people_also_ask": 3
+    },
+    {
+      "q": "recette crêpes",
+      "gl": "fr",
+      "status": "ok",
+      "seconds": 38.7,
+      "exits_tried": 3,
+      "organic": 10,
+      "ai_overview": true,
+      "people_also_ask": 4
+    },
+    {
+      "q": "best running shoes 2026",
+      "gl": "us",
+      "status": "ok",
+      "seconds": 10.9,
+      "exits_tried": 1,
+      "organic": 10,
+      "ai_overview": true,
+      "people_also_ask": 4
+    },
+    {
+      "q": "kubernetes ingress nginx",
+      "gl": "de",
+      "status": "ok",
+      "seconds": 18.8,
+      "exits_tried": 1,
+      "organic": 10,
+      "ai_overview": false,
+      "people_also_ask": 4
+    },
+    {
+      "q": "what is retrieval augmented generation",
+      "gl": "us",
+      "status": "ok",
+      "seconds": 19.6,
+      "exits_tried": 1,
+      "organic": 10,
+      "ai_overview": true,
+      "people_also_ask": 4
+    }
+  ]
+}
