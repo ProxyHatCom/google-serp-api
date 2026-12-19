@@ -9,12 +9,12 @@
     "id": "1503369852"
   },
   "websiteUrl": "https://github.com/ProxyHatCom/google-serp-api",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "google-serp-api",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "transport": {
         "type": "stdio"
       },
