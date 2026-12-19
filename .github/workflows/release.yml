@@ -35,12 +35,20 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm test
-      - run: npm publish --provenance --access public
+      - name: Publish to npm
+        # A re-run after a later step failed must not try to publish the same version again.
+        run: |
+          v=$(node -p "require('./package.json').version")
+          if npm view "google-serp-api@$v" version >/dev/null 2>&1; then echo "$v is already on npm"; exit 0; fi
+          npm publish --provenance --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
       # mcp-publisher is pinned to a fixed release (not latest); bump deliberately.
       - name: Publish to MCP Registry
         run: |
+          # The registry checks the npm package, which npm takes a few minutes to make public.
+          v=$(node -p "require('./package.json').version")
+          for i in $(seq 1 20); do npm view "google-serp-api@$v" version >/dev/null 2>&1 && break; sleep 30; done
           curl -fsSL "https://github.com/modelcontextprotocol/registry/releases/download/v1.8.33/mcp-publisher_linux_amd64.tar.gz" | tar xz mcp-publisher
           ./mcp-publisher login github-oidc
           ./mcp-publisher publish
