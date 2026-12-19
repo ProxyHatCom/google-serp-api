@@ -1,0 +1,69 @@
+{
+  "name": "google-serp-api",
+  "version": "0.1.0",
+  "mcpName": "io.github.ProxyHatCom/google-serp-api",
+  "description": "Free, self-hosted Google Search API for AI agents and scrapers: organic results, AI Overview, People Also Ask and related searches as SerpApi-style JSON. CLI, HTTP server, MCP server and Node library. By ProxyHat.",
+  "keywords": [
+    "google-search",
+    "google-serp",
+    "serp-api",
+    "serpapi-alternative",
+    "google-scraper",
+    "ai-overview",
+    "people-also-ask",
+    "mcp",
+    "mcp-server",
+    "ai-agents",
+    "web-scraping",
+    "residential-proxy",
+    "patchright"
+  ],
+  "homepage": "https://github.com/ProxyHatCom/google-serp-api",
+  "bugs": "https://github.com/ProxyHatCom/google-serp-api/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ProxyHatCom/google-serp-api.git"
+  },
+  "license": "MIT",
+  "author": "ProxyHat (https://proxyhat.com)",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "google-serp": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsx",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "npm run build"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "linkedom": "^0.18.0",
+    "patchright": "^1.66.1",
+    "proxyhat": "^0.4.0",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.0",
+    "tsx": "^4.19.0",
+    "vitest": "^3.0.0"
+  }
+}
