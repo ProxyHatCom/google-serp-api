@@ -1,5 +1,6 @@
 import { ProxyHat, buildProxyUsername, PROXYHAT_GATEWAY, PROXYHAT_PORT_HTTP } from "proxyhat";
 import { randomBytes } from "node:crypto";
+import { request as httpRequest } from "node:http";
 
 /** Where browsers connect. Resolved once from the environment; each exit gets its own session id. */
 export type ProxySource =
@@ -147,3 +148,44 @@ export function forgetApiSubUsers(): void {
 
 /** Test-only. */
 export const _clearProxyCache = forgetApiSubUsers;
+
+/**
+ * Ask the proxy for a tunnel the way Chrome does and return its HTTP status. Chrome reports any
+ * refused CONNECT as ERR_TUNNEL_CONNECTION_FAILED and hides the reason (402 out of traffic,
+ * 407 wrong password); this recovers it. Undefined when the proxy could not be reached.
+ */
+export function probeProxy(proxy: BrowserProxy, timeoutMs = 8_000): Promise<number | undefined> {
+  return new Promise((resolve) => {
+    let url: URL;
+    try {
+      url = new URL(proxy.server);
+    } catch {
+      return resolve(undefined);
+    }
+    if (url.protocol !== "http:") return resolve(undefined);
+    const headers: Record<string, string> = { Host: "www.google.com:443" };
+    if (proxy.username) {
+      headers["Proxy-Authorization"] =
+        "Basic " + Buffer.from(`${proxy.username}:${proxy.password ?? ""}`).toString("base64");
+    }
+    const req = httpRequest({
+      host: url.hostname,
+      port: Number(url.port) || 80,
+      method: "CONNECT",
+      path: "www.google.com:443",
+      headers,
+      timeout: timeoutMs,
+    });
+    req.on("connect", (res, socket) => {
+      socket.destroy();
+      resolve(res.statusCode);
+    });
+    req.on("response", (res) => {
+      res.resume();
+      resolve(res.statusCode);
+    });
+    req.on("timeout", () => req.destroy());
+    req.on("error", () => resolve(undefined));
+    req.end();
+  });
+}

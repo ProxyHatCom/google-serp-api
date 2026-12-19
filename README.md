@@ -145,6 +145,7 @@ await closeBrowsers();
 ## Good to know
 
 - **Speed.** A search takes 15–60 s: Chrome starts, Google loads, and the result links are resolved. Google now hides most result URLs behind `/goto` redirects that it answers slowly on purpose; the tool opens them in background tabs for up to 15 s. Pass `--no-resolve` / `resolve_links=false` when you only need titles and snippets: you get Google's redirect link, plus the site's origin as `link` with `link_resolved: false`.
+- **Measured.** 19 Dec 2026, 20 searches one after another in 9 countries from the published Docker image ([`bench/run.mjs`](bench/run.mjs), raw numbers in [`bench/results.json`](bench/results.json)): 18 came back with 10 results each, 2 met a captcha on all 8 IPs; median 22 s with links resolved, 90% within 79 s; 2.5 IPs per search on average; 14 had an AI Overview.
 - **Refusals.** Google refuses some residential IPs too. The tool notices (`/sorry` captcha, consent wall) and moves to a fresh IP, up to 8 per search, within 2 minutes. `search_metadata.exits_tried` tells you how many it took.
 - **Scale.** Each parallel search runs its own Chrome, so RAM sets the ceiling. The HTTP API runs 6 at once by default.
 - **Fair use.** You are responsible for how you use the results and for respecting Google's terms where they apply to you. This tool does not solve captchas — it avoids them by looking like an ordinary visitor.
