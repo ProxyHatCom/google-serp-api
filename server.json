@@ -1,0 +1,88 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.ProxyHatCom/google-serp-api",
+  "title": "Google SERP API",
+  "description": "Live Google results as JSON from a real Chrome: organic, AI Overview, People also ask.",
+  "repository": {
+    "url": "https://github.com/ProxyHatCom/google-serp-api",
+    "source": "github",
+    "id": "1503369852"
+  },
+  "websiteUrl": "https://github.com/ProxyHatCom/google-serp-api",
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "google-serp-api",
+      "version": "0.1.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "PROXYHAT_API_KEY",
+          "description": "ProxyHat API key; picks an active sub-user with traffic left and routes Chrome through residential IPs. Google refuses most datacenter IPs, so a proxy is needed in practice",
+          "isRequired": false,
+          "isSecret": true,
+          "format": "string"
+        },
+        {
+          "name": "PROXYHAT_USERNAME",
+          "description": "Gateway username of a ProxyHat sub-user (alternative to PROXYHAT_API_KEY, together with PROXYHAT_PASSWORD)",
+          "isRequired": false,
+          "format": "string"
+        },
+        {
+          "name": "PROXYHAT_PASSWORD",
+          "description": "Gateway password of the sub-user (pairs with PROXYHAT_USERNAME)",
+          "isRequired": false,
+          "isSecret": true,
+          "format": "string"
+        },
+        {
+          "name": "PROXYHAT_SUBUSER",
+          "description": "Pin a specific sub-user by name or UUID when using PROXYHAT_API_KEY",
+          "isRequired": false,
+          "format": "string"
+        },
+        {
+          "name": "PROXYHAT_COUNTRY",
+          "description": "Country that PROXYHAT_REGION and PROXYHAT_CITY belong to, e.g. us; they apply only to searches with that gl (the exit country always follows gl)",
+          "isRequired": false,
+          "format": "string"
+        },
+        {
+          "name": "PROXYHAT_REGION",
+          "description": "Optional region/state code for the exit IP, e.g. california (needs PROXYHAT_COUNTRY)",
+          "isRequired": false,
+          "format": "string"
+        },
+        {
+          "name": "PROXYHAT_CITY",
+          "description": "Optional city for the exit IP, e.g. los_angeles (needs PROXYHAT_REGION)",
+          "isRequired": false,
+          "format": "string"
+        },
+        {
+          "name": "PROXYHAT_FILTER",
+          "description": "IP quality tier: high (default), high-speed-fast, medium, medium-speed-fast or none (gateway default)",
+          "isRequired": false,
+          "format": "string"
+        },
+        {
+          "name": "PROXY_URL",
+          "description": "Any other HTTP proxy instead of ProxyHat, e.g. http://user:pass@host:port",
+          "isRequired": false,
+          "isSecret": true,
+          "format": "string"
+        }
+      ]
+    }
+  ]
+}
