@@ -41,6 +41,9 @@ jobs:
           cache-to: type=gha,mode=max
       - name: Image starts and answers /health
         run: |
-          docker run -d --name gsa -p 3000:3000 google-serp-api:ci
+          # Without a key the image must refuse to listen on 0.0.0.0.
+          if docker run --rm google-serp-api:ci serve 2>err.txt; then echo "started without SERP_API_KEY"; exit 1; fi
+          grep -q SERP_API_KEY err.txt
+          docker run -d --name gsa -p 3000:3000 -e SERP_API_KEY=ci google-serp-api:ci
           for i in $(seq 1 20); do curl -fs localhost:3000/health && exit 0; sleep 1; done
           docker logs gsa; exit 1
