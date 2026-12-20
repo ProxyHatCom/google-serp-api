@@ -12,7 +12,48 @@ const CONSENT_REJECT =
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-const BLOCKED_TYPES = new Set(["image", "media", "font"]);
+/**
+ * Images, video and fonts cost proxy traffic and nothing we read needs them. Images are switched off
+ * in Blink (`--blink-settings=imagesEnabled=false`); fonts, video and audio are blocked over CDP
+ * (`Network.setBlockedURLs`) on every tab. Neither goes through Playwright's `route()`, which turns
+ * Chrome's HTTP cache off: with it every page view downloaded Google's scripts again.
+ *
+ * The patterns are URLPatterns, so an extension is matched against the path only: a search for
+ * "convert avi to .mp4" still loads Google's own requests that carry the query. A cross-site iframe
+ * that Chrome runs as its own target keeps its fonts and video (images stay off everywhere); none
+ * got through on Google results or Maps in our measurements.
+ */
+const BLOCKED_EXTENSIONS = ["woff2", "woff", "ttf", "otf", "eot", "mp4", "webm", "m4s", "m3u8", "mpd", "mp3", "m4a", "ogg", "aac", "wav"];
+const BLOCKED_PATTERNS = [
+  "*://fonts.gstatic.com/*",
+  // YouTube streams carry no file extension.
+  "*://*.googlevideo.com/*",
+  ...BLOCKED_EXTENSIONS.map((ext) => `*://*:*/*.${ext}`),
+];
+/**
+ * Chrome without `urlPatterns` has only the older `urls` form, which matches anywhere in the URL,
+ * query included: there we block by host alone.
+ */
+const BLOCKED_URLS_LEGACY = ["*://fonts.gstatic.com/*", "*.googlevideo.com/*"];
+
+const blocking = new WeakMap<Page, Promise<void>>();
+
+/** Block fonts and media in one tab; safe to call more than once. */
+function blockHeavy(page: Page): Promise<void> {
+  let done = blocking.get(page);
+  if (!done) {
+    done = (async () => {
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Network.enable");
+      await cdp
+        .send("Network.setBlockedURLs", { urlPatterns: BLOCKED_PATTERNS.map((urlPattern) => ({ urlPattern, block: true })) })
+        .catch(() => cdp.send("Network.setBlockedURLs", { urls: BLOCKED_URLS_LEGACY }));
+    })();
+    blocking.set(page, done);
+  }
+  return done;
+}
+
 const GOOGLE_HOST = /(^|\.)google\.[a-z.]+$/;
 
 let xvfb: ChildProcess | undefined;
@@ -104,6 +145,7 @@ export class Exit {
           "--disable-background-timer-throttling",
           "--disable-renderer-backgrounding",
           "--disable-backgrounding-occluded-windows",
+          "--blink-settings=imagesEnabled=false",
           // Docker gives /dev/shm 64 MB by default, which crashes Chrome tabs.
           ...(IN_CONTAINER ? ["--disable-dev-shm-usage"] : []),
         ],
@@ -129,10 +171,17 @@ export class Exit {
       rmSync(dir, { recursive: true, force: true });
       throw err;
     }
-    await ctx.route("**/*", (route) =>
-      BLOCKED_TYPES.has(route.request().resourceType()) ? route.abort() : route.continue(),
-    );
-    const page = ctx.pages()[0] ?? (await ctx.newPage());
+    // Tabs that pages or scrapers open later get the same blocking.
+    ctx.on("page", (p) => void blockHeavy(p).catch(() => {}));
+    let page: Page;
+    try {
+      page = ctx.pages()[0] ?? (await ctx.newPage());
+      await blockHeavy(page);
+    } catch (err) {
+      await ctx.close().catch(() => {});
+      rmSync(dir, { recursive: true, force: true });
+      throw err;
+    }
     return new Exit(country, ctx, page, dir);
   }
 
@@ -238,6 +287,7 @@ export class Exit {
     let page: Page | undefined;
     try {
       page = await this.ctx.newPage();
+      await blockHeavy(page);
       page.on("request", (rq) => {
         if (found || !rq.isNavigationRequest() || rq.frame() !== page!.mainFrame()) return;
         const u = rq.url();
