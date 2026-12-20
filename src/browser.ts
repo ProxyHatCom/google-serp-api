@@ -82,7 +82,11 @@ export class Exit {
   private constructor(
     readonly country: string,
     private readonly ctx: BrowserContext,
-    private readonly page: Page,
+    /**
+     * The exit's tab. For scrapers built on this engine (Maps, Shopping …) that need to scroll or
+     * click; open it with `open()` so consent pages are handled the same way as for search.
+     */
+    readonly page: Page,
     private readonly dir: string,
   ) {}
 
@@ -134,6 +138,33 @@ export class Exit {
 
   /** Load a results page and return its final URL and HTML. */
   async load(url: string, timeoutMs = 30_000): Promise<{ url: string; html: string }> {
+    await this.navigate(url, timeoutMs);
+    await this.page
+      .waitForSelector("#search a h3, #botstuff, #captcha-form, form[action*='consent']", { timeout: 8_000 })
+      .catch(() => {});
+    if (/consent\.google\./.test(this.page.url())) await this.acceptConsent(/\/search/, "#search a h3, #botstuff");
+    if (this.page.url().includes("/search")) await this.expand();
+    const html = await this.page.content();
+    saveDebug(this.page.url(), html);
+    return { url: this.page.url(), html };
+  }
+
+  /**
+   * Open any Google page (Maps, Shopping …) in this exit's tab: navigate, get past the EU cookie
+   * consent page, then wait up to 8 s for `waitFor` (a CSS selector), if given. Returns the
+   * final URL; read or drive the page through `page`. Counts as one use of the exit.
+   */
+  async open(url: string, opts: { waitFor?: string; timeoutMs?: number } = {}): Promise<string> {
+    await this.navigate(url, opts.timeoutMs ?? 30_000);
+    const want = opts.waitFor ? `${opts.waitFor}, ` : "";
+    await this.page.waitForSelector(`${want}#captcha-form, form[action*='consent']`, { timeout: 8_000 }).catch(() => {});
+    if (/consent\.google\./.test(this.page.url())) {
+      await this.acceptConsent((u) => !/consent\.google\./.test(u.hostname), opts.waitFor);
+    }
+    return this.page.url();
+  }
+
+  private async navigate(url: string, timeoutMs: number): Promise<void> {
     this.uses++;
     this.lastUsed = Date.now();
     try {
@@ -144,28 +175,20 @@ export class Exit {
       await sleep(500);
       await this.page.goto(url, { waitUntil: "domcontentloaded", timeout: timeoutMs });
     }
-    await this.page
-      .waitForSelector("#search a h3, #botstuff, #captcha-form, form[action*='consent']", { timeout: 8_000 })
-      .catch(() => {});
-    if (/consent\.google\./.test(this.page.url())) await this.acceptConsent();
-    if (this.page.url().includes("/search")) await this.expand();
-    const html = await this.page.content();
-    saveDebug(this.page.url(), html);
-    return { url: this.page.url(), html };
   }
 
   /** EU visitors get a cookie consent page first; reject optional cookies and go on. */
-  private async acceptConsent(): Promise<void> {
+  private async acceptConsent(next: RegExp | ((url: URL) => boolean), ready?: string): Promise<void> {
     const buttons = this.page.locator("form[action*='consent'] button");
     // Exits use the country's language, so match "Reject all" in the common ones, then any button.
     const labelled = buttons.filter({ hasText: CONSENT_REJECT });
     const button = (await labelled.count()) > 0 ? labelled : buttons;
     if ((await button.count()) === 0) return;
     await Promise.all([
-      this.page.waitForURL(/\/search/, { timeout: 15_000 }).catch(() => {}),
+      this.page.waitForURL(next, { timeout: 15_000 }).catch(() => {}),
       button.first().click({ timeout: 5_000 }).catch(() => {}),
     ]);
-    await this.page.waitForSelector("#search a h3, #botstuff", { timeout: 8_000 }).catch(() => {});
+    if (ready) await this.page.waitForSelector(ready, { timeout: 8_000 }).catch(() => {});
   }
 
   /** Open a collapsed AI Overview and scroll down so lazy blocks (related searches) render. */
