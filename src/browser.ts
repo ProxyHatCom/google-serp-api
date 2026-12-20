@@ -156,8 +156,11 @@ export class Exit {
    */
   async open(url: string, opts: { waitFor?: string; timeoutMs?: number } = {}): Promise<string> {
     await this.navigate(url, opts.timeoutMs ?? 30_000);
-    const want = opts.waitFor ? `${opts.waitFor}, ` : "";
-    await this.page.waitForSelector(`${want}#captcha-form, form[action*='consent']`, { timeout: 8_000 }).catch(() => {});
+    // Without `waitFor` there is nothing to wait for on a normal page: wait only on the consent page.
+    if (opts.waitFor || /consent\.google\./.test(this.page.url())) {
+      const want = opts.waitFor ? `${opts.waitFor}, ` : "";
+      await this.page.waitForSelector(`${want}#captcha-form, form[action*='consent']`, { timeout: 8_000 }).catch(() => {});
+    }
     if (/consent\.google\./.test(this.page.url())) {
       await this.acceptConsent((u) => !/consent\.google\./.test(u.hostname), opts.waitFor);
     }
