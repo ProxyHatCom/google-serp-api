@@ -55,6 +55,8 @@ export interface AiOverview {
   /** Overview text, lists as `- ` lines, section headings on their own line. */
   text: string;
   references: AiOverviewReference[];
+  /** Present (true) when Google did not finish writing the answer in time: text and sources may be cut short. */
+  incomplete?: true;
 }
 
 export interface RelatedQuestion {
