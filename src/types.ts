@@ -14,8 +14,12 @@ export interface SearchParams {
   tbs?: string;
   /** Safe search: `active` or `off`. */
   safe?: "active" | "off";
-  /** Resolve Google's redirect links to the real target URLs. Default true. */
-  resolve_links?: boolean;
+  /**
+   * Resolve Google's redirect links to the real target URLs. Default true: organic results first,
+   * then the AI Overview's sources. `"sources"`: the sources first, plus only those organic results
+   * whose site Google does not show. Google slows down with every link opened, so fewer is faster.
+   */
+  resolve_links?: boolean | "sources";
 }
 
 /** How the search ended. Everything other than `ok` comes with `error`. */
@@ -46,6 +50,7 @@ export interface AiOverviewReference {
   title: string;
   source?: string;
   snippet?: string;
+  /** Real URL. When it could not be resolved in time: the site's origin if the source card shows it, else Google's redirect, with `link_resolved: false`. */
   link?: string;
   link_resolved: boolean;
   redirect_link?: string;
@@ -57,6 +62,8 @@ export interface AiOverview {
   references: AiOverviewReference[];
   /** Present (true) when Google did not finish writing the answer in time: text and sources may be cut short. */
   incomplete?: true;
+  /** How many more sources Google announced but did not load in time. Absent when all are in `references`. */
+  missing_references?: number;
 }
 
 export interface RelatedQuestion {
@@ -77,7 +84,7 @@ export interface SearchMetadata {
   exits_tried: number;
   /** Location Google attributed to the exit, from the page footer, when shown. */
   location?: string;
-  /** Links resolved / total, when resolve_links is on. */
+  /** Links resolved / wanted, when resolve_links is on. */
   links_resolved?: string;
 }
 

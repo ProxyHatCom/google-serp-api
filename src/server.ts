@@ -43,7 +43,7 @@ export function paramsFromQuery(sp: URLSearchParams): SearchParams {
     start: intParam(sp.get("start"), "start"),
     tbs: sp.get("tbs") ?? undefined,
     safe: safe as SearchParams["safe"],
-    resolve_links: resolve === null ? undefined : !/^(0|false|no)$/i.test(resolve),
+    resolve_links: resolve === null ? undefined : /^sources$/i.test(resolve) ? "sources" : !/^(0|false|no)$/i.test(resolve),
   };
 }
 
