@@ -244,6 +244,7 @@ async function assemble(
   const ai_overview = first.aiOverview
     ? {
         text: first.aiOverview.text,
+        ...(first.aiOverview.complete ? {} : { incomplete: true as const }),
         references: refs.map((r, k) => {
           const l = r.href ? linkFor(organic.length + k) : { link_resolved: false };
           const link = "link" in l && l.link ? l.link : undefined;

@@ -1,4 +1,5 @@
 import { parseHTML } from "linkedom";
+import { OVERVIEW_FOOTER } from "./overview.js";
 
 /** What kind of page Google returned. */
 export type PageKind = "serp" | "sorry" | "consent" | "unknown";
@@ -25,7 +26,8 @@ export interface RawReference {
 export interface ParsedSerp {
   kind: PageKind;
   organic: RawOrganic[];
-  aiOverview?: { text: string; references: RawReference[] };
+  /** `complete` is false when the page was read before Google finished writing the answer. */
+  aiOverview?: { text: string; references: RawReference[]; complete: boolean };
   relatedQuestions: string[];
   relatedSearches: string[];
   location?: string;
@@ -162,13 +164,51 @@ const AIO_NOISE = new Set([
   "Bad response",
 ]);
 
-function parseAiOverview(root: El): { text: string; references: RawReference[] } | undefined {
+const AD_LINK = 'a[data-aavs], a[data-rw], a[href*="/aclk?"], a[href*="googleadservices."], [data-text-ad]';
+
+/**
+ * Ad blocks Google puts inside the overview ("Sponsored", "You might consider these options:").
+ * Found by their ad links, not by the label, which is translated. From each ad link we climb to
+ * the largest box that still holds nothing but ads and their short heading.
+ */
+function overviewAds(root: El): El[] {
+  const onlyAds = (el: El): boolean => {
+    if (el.matches(OVERVIEW_FOOTER) || el.querySelector(OVERVIEW_FOOTER)) return false;
+    const ads = el.querySelectorAll(AD_LINK).length + (el.matches(AD_LINK) ? 1 : 0);
+    if (inlineText(el).length > 200 + 450 * ads) return false;
+    // A list item, paragraph or ordinary link without an ad in or around it belongs to the answer.
+    return !Array.from(el.querySelectorAll("li, p, a[href]")).some(
+      (x) => !x.matches(AD_LINK) && !x.querySelector(AD_LINK) && !x.closest("[data-text-ad]") && !isGoogleHelp(x),
+    );
+  };
+  const blocks: El[] = [];
+  for (const ad of Array.from(root.querySelectorAll(AD_LINK))) {
+    if (blocks.some((b) => b.contains(ad))) continue;
+    let box: El = ad;
+    // Each streamed part of the answer sits in its own `sdh_…` box: an ad never reaches past its own.
+    while (!/^sdh_/.test(box.id) && box.parentElement && box.parentElement !== root && onlyAds(box.parentElement)) {
+      box = box.parentElement;
+    }
+    blocks.push(box);
+  }
+  return blocks;
+}
+
+/** "Why this ad" and similar links inside an ad. */
+function isGoogleHelp(el: El): boolean {
+  return el.tagName.toUpperCase() === "A" && isInternal(el.getAttribute("href") ?? "");
+}
+
+function parseAiOverview(root: El): ParsedSerp["aiOverview"] {
+  const complete = Boolean(root.querySelector(OVERVIEW_FOOTER));
+  const ads = overviewAds(root);
+  const inAd = (el: El): boolean => ads.some((b) => b.contains(el));
   // Answer bullets that carry a citation link are part of the copyable answer (data-sfc-cp on the
   // item or its list); only the remaining linked items are source cards.
   const isAnswerItem = (li: El): boolean =>
     li.hasAttribute("data-sfc-cp") || !!li.parentElement?.hasAttribute("data-sfc-cp");
   const refItems = Array.from(root.querySelectorAll("li")).filter(
-    (li) => li.querySelector("a[href]") && !isAnswerItem(li),
+    (li) => li.querySelector("a[href]") && !isAnswerItem(li) && !inAd(li),
   );
   const references: RawReference[] = [];
   const seen = new Set<string>();
@@ -197,7 +237,8 @@ function parseAiOverview(root: El): { text: string; references: RawReference[] }
   const lines = blockText(
     root,
     // Citation chips and copy-excluded UI carry data-ignore-copy; reference cards are listed separately.
-    (el) => refSet.has(el) || el.getAttribute("role") === "dialog" || el.getAttribute("data-ignore-copy") === "true" ||
+    // The footer holds the disclaimer, copy buttons and the hidden feedback form.
+    (el) => refSet.has(el) || ads.includes(el) || el.matches(OVERVIEW_FOOTER) || el.getAttribute("role") === "dialog" || el.getAttribute("data-ignore-copy") === "true" ||
       isOverviewChrome(el),
   )
     .replace(/\s*\[Highlight (start|end)\]\s*/g, " ")
@@ -215,7 +256,7 @@ function parseAiOverview(root: El): { text: string; references: RawReference[] }
   const end = lines.findIndex((l) => AIO_DISCLAIMER.test(l));
   const text = (end >= 0 ? lines.slice(0, end) : lines).join("\n");
   if (!text && references.length === 0) return undefined;
-  return { text, references };
+  return { text, references, complete };
 }
 
 function originFromBreadcrumb(displayed?: string): string | undefined {

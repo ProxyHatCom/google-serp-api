@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { BrowserProxy } from "./proxy.js";
 import type { Geo } from "./geo.js";
+import { OVERVIEW_FOOTER, OVERVIEW_ROOT, readOverviewState, waitForOverview, type OverviewState } from "./overview.js";
 
 /** "Reject all" on Google's consent page, in the languages of the countries that show it. */
 const CONSENT_REJECT =
@@ -53,6 +54,9 @@ function blockHeavy(page: Page): Promise<void> {
   }
   return done;
 }
+
+/** Most time one results page may spend waiting for its AI Overview. */
+const OVERVIEW_BUDGET_MS = 12_000;
 
 const GOOGLE_HOST = /(^|\.)google\.[a-z.]+$/;
 
@@ -187,12 +191,19 @@ export class Exit {
 
   /** Load a results page and return its final URL and HTML. */
   async load(url: string, timeoutMs = 30_000): Promise<{ url: string; html: string }> {
+    const mustEnd = Date.now() + timeoutMs;
     await this.navigate(url, timeoutMs);
     await this.page
       .waitForSelector("#search a h3, #botstuff, #captcha-form, form[action*='consent']", { timeout: 8_000 })
       .catch(() => {});
     if (/consent\.google\./.test(this.page.url())) await this.acceptConsent(/\/search/, "#search a h3, #botstuff");
-    if (this.page.url().includes("/search")) await this.expand();
+    if (this.page.url().includes("/search")) {
+      const hardStop = Math.min(mustEnd, Date.now() + OVERVIEW_BUDGET_MS);
+      await this.settleOverview(hardStop, 5_000);
+      await this.expand();
+      // Opening it and scrolling can add the hidden part and more source cards.
+      await this.settleOverview(hardStop, 2_500);
+    }
     const html = await this.page.content();
     saveDebug(this.page.url(), html);
     return { url: this.page.url(), html };
@@ -241,6 +252,15 @@ export class Exit {
       button.first().click({ timeout: 5_000 }).catch(() => {}),
     ]);
     if (ready) await this.page.waitForSelector(ready, { timeout: 8_000 }).catch(() => {});
+  }
+
+  /** Wait for Google to finish writing the AI Overview; returns at once when the page has none. */
+  private async settleOverview(hardStop: number, stalledMs: number): Promise<void> {
+    const sel = { root: OVERVIEW_ROOT, footer: OVERVIEW_FOOTER };
+    let last: OverviewState = { present: false, complete: false, size: "" };
+    // A failed read (the page is busy) counts as "nothing changed", not as "no overview".
+    const read = async () => (last = await this.page.evaluate(readOverviewState, sel).catch(() => last));
+    await waitForOverview(read, { timeoutMs: Math.max(0, hardStop - Date.now()), stalledMs });
   }
 
   /** Open a collapsed AI Overview and scroll down so lazy blocks (related searches) render. */
