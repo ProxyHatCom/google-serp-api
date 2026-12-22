@@ -45,12 +45,12 @@ describe("waiting for the AI Overview", () => {
     const stuck = state("aio-partial");
     expect(await waitForOverview(async () => stuck, { stalledMs: 40, pollMs: 5 })).toMatchObject({ complete: false });
     let n = 0;
-    const growing = async () => ({ present: true, complete: false, size: String(n++) });
+    const growing = async () => ({ present: true, complete: false, missing: 0, size: String(n++) });
     const t0 = Date.now();
     await waitForOverview(growing, { timeoutMs: 60, pollMs: 5 });
     expect(Date.now() - t0).toBeLessThan(1_000);
     let reads = 0;
-    await waitForOverview(async () => (reads++, { present: false, complete: false, size: "" }));
+    await waitForOverview(async () => (reads++, { present: false, complete: false, missing: 0, size: "" }));
     expect(reads).toBe(1);
   });
 });
@@ -83,5 +83,53 @@ describe("ads inside the AI Overview", () => {
     const t = (h: string) => parseSerp(page(h), URL_).aiOverview?.text;
     expect(t(`<div id="sdh_1"><div>Acme ist gut.</div></div><div id="sdh_2">${ad}</div>`)).toBe("Acme ist gut.");
     expect(t(`<ul><li>Acme ist gut.</li></ul>${ad}`)).toBe("- Acme ist gut.");
+  });
+});
+
+describe("video card inside the AI Overview", () => {
+  const o = parseSerp(fx("aio-video-card"), URL_).aiOverview!;
+
+  it("its caption is not part of the text", () => {
+    expect(fx("aio-video-card")).toMatch(/The Knowledge Academy/);
+    expect(o.text).not.toMatch(/Knowledge Academy|Under 2 Min|views/);
+    // The sentence that introduces the card and the answer around it stay.
+    expect(o.text).toMatch(/Here's a quick visual walkthrough/);
+    expect(o.text).toMatch(/VPN \(Virtual Private Network\)/);
+    expect(o.text.length).toBeGreaterThan(1_500);
+  });
+
+  it("the sites of the sources are read from the cards", () => {
+    const by = Object.fromEntries(o.references.map((r) => [r.source, r.origin]));
+    expect(by).toMatchObject({
+      NordVPN: "https://nordvpn.com",
+      "Palo Alto Networks": "https://www.paloaltonetworks.com",
+      "YouTube·Cybernews": "https://www.youtube.com",
+    });
+    expect(by["Fortinet"]).toBeUndefined(); // its icon is inlined and says nothing
+    expect(o.references).toHaveLength(10);
+  });
+});
+
+describe("source cards that arrive late", () => {
+  const page = (cards: number, total: number) =>
+    `<div id="search"><div id="rso"></div></div><div data-dvz-sf="aio"><p>Acme is good.</p><div data-xid="Gd7Hsc"></div><div><ul>${Array.from(
+      { length: cards },
+      (_, i) => `<li><a href="/goto?url=${i}" aria-label="T${i}">T${i}</a></li>`,
+    ).join("")}</ul><!--TgQPHd|||kB0Yic|[[${total},0,[null,1],null,3,null,null,1]]--></div><!--TgQPHd|||kB0Yic|[[0,0]]--></div>`;
+  const read = (html: string) =>
+    readOverviewState({ root: OVERVIEW_ROOT, footer: OVERVIEW_FOOTER }, parseHTML(html).document as unknown as Document);
+
+  it("are counted from the number Google states", () => {
+    expect(read(page(3, 10))).toMatchObject({ complete: true, missing: 7 });
+    expect(read(page(10, 10)).missing).toBe(0);
+    expect(parseSerp(page(3, 10), URL_).aiOverview).toMatchObject({ complete: true, missing: 7 });
+  });
+
+  it("are waited for, but not forever", async () => {
+    let n = 0;
+    const got = await waitForOverview(async () => read(page(++n > 8 ? 10 : 3, 10)), { pollMs: 5, settleMs: 1, stalledMs: 2_000 });
+    expect(got.missing).toBe(0);
+    const never = await waitForOverview(async () => read(page(3, 10)), { pollMs: 5, settleMs: 1, stalledMs: 40 });
+    expect(never.missing).toBe(7);
   });
 });

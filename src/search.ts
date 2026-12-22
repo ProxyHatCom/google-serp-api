@@ -33,7 +33,7 @@ export async function closeBrowsers(): Promise<void> {
   await p?.close();
 }
 
-type Normalized = SearchResult["search_parameters"] & { resolve_links: boolean };
+type Normalized = SearchResult["search_parameters"] & { resolve_links: boolean | "sources" };
 
 export function normalizeParams(p: SearchParams): Normalized {
   const q = typeof p.q === "string" ? p.q.trim() : "";
@@ -49,6 +49,9 @@ export function normalizeParams(p: SearchParams): Normalized {
   if (!Number.isInteger(start) || start < 0 || start > 500) throw new TypeError("start must be an integer 0–500.");
   if (p.safe !== undefined && p.safe !== "active" && p.safe !== "off") throw new TypeError('safe must be "active" or "off".');
   if (p.tbs !== undefined && (typeof p.tbs !== "string" || p.tbs.length > 200)) throw new TypeError("tbs is invalid.");
+  if (p.resolve_links != null && typeof p.resolve_links !== "boolean" && p.resolve_links !== "sources") {
+    throw new TypeError('resolve_links must be true, false or "sources".');
+  }
   return { q, gl, hl, num, start, tbs: p.tbs || undefined, safe: p.safe, resolve_links: p.resolve_links ?? true };
 }
 
@@ -200,34 +203,52 @@ async function morePages(
   return organic.slice(0, p.num);
 }
 
+/**
+ * Which links to resolve, and in what order, as indexes into [...organic, ...refs]. Google answers
+ * each further redirect of a page more slowly, so those at the end of the list may miss the budget.
+ */
+export function resolveOrder(
+  organic: Pick<RawOrganic, "href" | "displayed_link">[],
+  refs: { href?: string; origin?: string }[],
+  mode: boolean | "sources",
+): number[] {
+  const org = organic.flatMap((o, i) => (o.href ? [i] : []));
+  const src = refs.flatMap((r, k) => (r.href ? [organic.length + k] : []));
+  if (mode === false) return [];
+  if (mode === true) return [...org, ...src];
+  // Sources we know nothing about go first: for the others at least the site is known.
+  const known = (i: number) => (refs[i - organic.length]!.origin ? 1 : 0);
+  src.sort((a, b) => known(a) - known(b));
+  return [...src, ...org.filter((i) => !/^https?:\/\//.test(organic[i]!.displayed_link ?? ""))];
+}
+
 async function assemble(
   exit: Exit,
   p: Normalized,
   first: ParsedSerp,
   organic: RawOrganic[],
-  resolve: boolean,
+  resolve: boolean | "sources",
   budgetMs: number,
   deadline: number,
 ): Promise<Partial<SearchResult> & { meta: object }> {
   const refs = first.aiOverview?.references ?? [];
   const hrefs = [...organic.map((o) => o.href), ...refs.map((r) => r.href ?? "")];
   const decoded = hrefs.map((h, i) => organic[i]?.url ?? (h ? decodeRedirect(h) : undefined));
-  const pending = hrefs.map((h, i) => (h && !decoded[i] ? i : -1)).filter((i) => i >= 0);
-  let resolvedCount = 0;
+  const wanted = resolveOrder(organic, refs, resolve);
+  const pending = wanted.filter((i) => !decoded[i]);
   if (resolve && pending.length) {
     const budget = Math.max(0, Math.min(budgetMs, deadline - Date.now()));
-    const got = budget > 1_000 ? await exit.resolveLinks(pending.map((i) => hrefs[i]!), budget) : [];
-    pending.forEach((idx, k) => {
-      if (got[k]) decoded[idx] = got[k];
-    });
+    // A page can be both a result and a source: open it once.
+    const unique = [...new Set(pending.map((i) => hrefs[i]!))];
+    const got = budget > 1_000 ? await exit.resolveLinks(unique, budget) : [];
+    for (const idx of pending) decoded[idx] = got[unique.indexOf(hrefs[idx]!)];
   }
-  const linkFor = (i: number, displayed?: string) => {
+  const linkFor = (i: number, origin?: string) => {
     const href = hrefs[i]!;
     const real = decoded[i];
-    if (real) resolvedCount++;
     const redirect = href && !GOOGLE_FREE(href) ? absolute(href) : undefined;
     return {
-      link: real ?? originFromBreadcrumb(displayed) ?? (href ? absolute(href) : ""),
+      link: real ?? origin ?? (href ? absolute(href) : ""),
       link_resolved: Boolean(real),
       ...(redirect && redirect !== real ? { redirect_link: redirect } : {}),
     };
@@ -235,7 +256,7 @@ async function assemble(
   const organic_results: OrganicResult[] = organic.map((o, i) => ({
     position: p.start + i + 1,
     title: o.title,
-    ...linkFor(i, o.displayed_link),
+    ...linkFor(i, originFromBreadcrumb(o.displayed_link)),
     ...(o.displayed_link ? { displayed_link: o.displayed_link } : {}),
     ...(o.source ? { source: o.source } : {}),
     ...(o.snippet ? { snippet: o.snippet } : {}),
@@ -245,8 +266,9 @@ async function assemble(
     ? {
         text: first.aiOverview.text,
         ...(first.aiOverview.complete ? {} : { incomplete: true as const }),
+        ...(first.aiOverview.missing ? { missing_references: first.aiOverview.missing } : {}),
         references: refs.map((r, k) => {
-          const l = r.href ? linkFor(organic.length + k) : { link_resolved: false };
+          const l = r.href ? linkFor(organic.length + k, r.origin) : { link_resolved: false };
           const link = "link" in l && l.link ? l.link : undefined;
           return {
             title: r.title,
@@ -259,13 +281,12 @@ async function assemble(
         }),
       }
     : undefined;
-  const total = hrefs.filter(Boolean).length;
   return {
     organic_results,
     ...(ai_overview ? { ai_overview } : {}),
     related_questions: first.relatedQuestions.map((question) => ({ question })),
     related_searches: first.relatedSearches.map((query) => ({ query })),
-    meta: resolve ? { links_resolved: `${resolvedCount}/${total}` } : {},
+    meta: resolve ? { links_resolved: `${wanted.filter((i) => decoded[i]).length}/${wanted.length}` } : {},
   };
 }
 
