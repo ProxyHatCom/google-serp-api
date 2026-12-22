@@ -77,6 +77,7 @@ npx google-serp-api "site:github.com mcp server" --num 30 --tbs qdr:m
 | `--start` | offset, `10` = page 2 | `0` |
 | `--tbs` | time filter: `qdr:d`, `qdr:w`, `qdr:m`, `qdr:y` | — |
 | `--no-resolve` | keep Google's redirect links (faster, see below) | off |
+| `--resolve-sources` | resolve the AI Overview's sources first and skip results whose site Google shows | off |
 
 Exit code is `0` for results (or a genuinely empty page), `2` when Google refused every exit, `1` for other errors.
 
@@ -89,7 +90,7 @@ docker run --rm -p 3000:3000 -e PROXYHAT_API_KEY -e SERP_API_KEY=change-me \
 curl 'localhost:3000/search?q=coffee&gl=us&api_key=change-me'
 ```
 
-`GET /search` takes `q`, `gl`, `hl`, `num`, `start`, `tbs`, `safe` (`active`/`off`) and `resolve_links` (`false` to skip). The key goes as `?api_key=` or `Authorization: Bearer`. Answers: `200` results, `503` Google refused every exit, `502` other failure, `429` more than 6 searches running at once. `GET /health` for probes.
+`GET /search` takes `q`, `gl`, `hl`, `num`, `start`, `tbs`, `safe` (`active`/`off`) and `resolve_links` (`false` to skip, `sources` for the AI Overview's sources first). The key goes as `?api_key=` or `Authorization: Bearer`. Answers: `200` results, `503` Google refused every exit, `502` other failure, `429` more than 6 searches running at once. `GET /health` for probes.
 
 Without Docker: `npx google-serp-api serve --port 3000` (listens on 127.0.0.1 unless you pass `--host`). On any other address the server refuses to start without `SERP_API_KEY`, so nobody who finds the port spends your proxy traffic; `SERP_ALLOW_OPEN=1` lifts that when a reverse proxy in front already checks access.
 
@@ -145,8 +146,9 @@ await closeBrowsers();
 ## Good to know
 
 - **Speed.** A search takes 15–60 s: Chrome starts, Google loads, and the result links are resolved. Google now hides most result URLs behind `/goto` redirects that it answers slowly on purpose; the tool opens them in background tabs for up to 15 s. Pass `--no-resolve` / `resolve_links=false` when you only need titles and snippets: you get Google's redirect link, plus the site's origin as `link` with `link_resolved: false`.
+- **Sources of the AI Overview.** The more redirects are opened, the longer Google holds each next one, so by default (results first, then sources) an overview with many sources rarely gets all of them resolved: usually the first six or so. Pass `resolve_links: "sources"` when the sources matter more: they go first, and results whose site is already shown are not opened. Even then the last ones may miss the budget; raise `resolveBudgetMs` (library) to 45 s to get most of them. A source left unresolved has `link_resolved: false` and its site's origin as `link` when the card shows the site (icon or a YouTube/Reddit label), otherwise Google's redirect.
 - **Measured.** 19 Dec 2026, 20 searches one after another in 9 countries from the published Docker image ([`bench/run.mjs`](bench/run.mjs), raw numbers in [`bench/results.json`](bench/results.json)): 18 came back with 10 results each, 2 met a captcha on all 8 IPs; median 22 s with links resolved, 90% within 79 s; 2.5 IPs per search on average; 14 had an AI Overview.
-- **AI Overview.** Google writes it in steps, so the tool waits (up to 12 s) until the answer is finished. If Google does not finish in time, `ai_overview.incomplete` is `true`: the text and sources may be cut short. Ads placed inside the overview are left out of the text and the sources.
+- **AI Overview.** Google writes it in steps, so the tool waits (up to 12 s) until the answer is finished. If Google does not finish in time, `ai_overview.incomplete` is `true`: the text and sources may be cut short. The first three source cards come with the page and the others a few seconds later; if some never load, `ai_overview.missing_references` says how many. Ads placed inside the overview are left out of the text and the sources.
 - **Refusals.** Google refuses some residential IPs too. The tool notices (`/sorry` captcha, consent wall) and moves to a fresh IP, up to 8 per search, within 2 minutes. `search_metadata.exits_tried` tells you how many it took.
 - **Scale.** Each parallel search runs its own Chrome, so RAM sets the ceiling. The HTTP API runs 6 at once by default.
 - **Fair use.** You are responsible for how you use the results and for respecting Google's terms where they apply to you. This tool does not solve captchas — it avoids them by looking like an ordinary visitor.

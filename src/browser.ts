@@ -257,7 +257,7 @@ export class Exit {
   /** Wait for Google to finish writing the AI Overview; returns at once when the page has none. */
   private async settleOverview(hardStop: number, stalledMs: number): Promise<void> {
     const sel = { root: OVERVIEW_ROOT, footer: OVERVIEW_FOOTER };
-    let last: OverviewState = { present: false, complete: false, size: "" };
+    let last: OverviewState = { present: false, complete: false, missing: 0, size: "" };
     // A failed read (the page is busy) counts as "nothing changed", not as "no overview".
     const read = async () => (last = await this.page.evaluate(readOverviewState, sel).catch(() => last));
     await waitForOverview(read, { timeoutMs: Math.max(0, hardStop - Date.now()), stalledMs });
@@ -266,8 +266,8 @@ export class Exit {
   /** Open a collapsed AI Overview and scroll down so lazy blocks (related searches) render. */
   private async expand(): Promise<void> {
     await this.page
-      .evaluate(() => {
-        const aio = document.querySelector('[data-dvz-sf="aio"]');
+      .evaluate((root) => {
+        const aio = document.querySelector(root);
         const more = aio
           ? Array.from(aio.querySelectorAll<HTMLElement>('[role="button"], button')).find((b) =>
               /^(show more|show all)$/i.test((b.innerText || b.getAttribute("aria-label") || "").trim()),
@@ -275,7 +275,7 @@ export class Exit {
           : undefined;
         more?.click();
         window.scrollTo(0, document.body.scrollHeight);
-      })
+      }, OVERVIEW_ROOT)
       .catch(() => {});
     await sleep(900);
   }

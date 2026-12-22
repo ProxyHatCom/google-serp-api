@@ -1,6 +1,6 @@
 {
   "name": "google-serp-api",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "mcpName": "io.github.ProxyHatCom/google-serp-api",
   "description": "Free, self-hosted Google Search API for AI agents and scrapers: organic results, AI Overview, People Also Ask and related searches as SerpApi-style JSON. CLI, HTTP server, MCP server and Node library. By ProxyHat.",
   "keywords": [
