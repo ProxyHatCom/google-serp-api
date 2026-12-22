@@ -18,6 +18,7 @@ Options:
   --start <n>      result offset (10 = page 2)
   --tbs <filter>   time filter, e.g. qdr:w (past week)
   --no-resolve     keep Google's redirect links (faster)
+  --resolve-sources  resolve the AI Overview's sources first, skip results whose site is shown
   --json           print SerpApi-style JSON
   --port, --host   for serve (default 3000, 127.0.0.1)
 
@@ -88,6 +89,7 @@ async function main(): Promise<number> {
       tbs: { type: "string" },
       json: { type: "boolean" },
       "no-resolve": { type: "boolean" },
+      "resolve-sources": { type: "boolean" },
       port: { type: "string" },
       host: { type: "string" },
       help: { type: "boolean", short: "h" },
@@ -121,7 +123,7 @@ async function main(): Promise<number> {
   try {
     const result = await googleSearch(
       { q, gl: values.gl, hl: values.hl, num: num(values.num), start: num(values.start), tbs: values.tbs,
-        resolve_links: !values["no-resolve"] },
+        resolve_links: values["no-resolve"] ? false : values["resolve-sources"] ? "sources" : true },
       { onProgress: (m) => tty && !values.json && console.error(`· ${m}`) },
     );
     if (values.json) console.log(JSON.stringify(result, null, 2));

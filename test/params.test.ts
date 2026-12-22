@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildGoogleUrl, geoFor } from "../src/geo.js";
-import { decodeRedirect, normalizeParams } from "../src/search.js";
+import { decodeRedirect, normalizeParams, resolveOrder } from "../src/search.js";
 import { paramsFromQuery, serve } from "../src/server.js";
 import { _clearProxyCache, exitProxy, probeProxy, resolveProxySource } from "../src/proxy.js";
 import { createServer } from "node:http";
@@ -115,5 +115,27 @@ describe("probeProxy", () => {
 
   it("is undefined when nothing listens", async () => {
     expect(await probeProxy({ server: "http://127.0.0.1:1" }, 2_000)).toBeUndefined();
+  });
+});
+
+describe("resolveOrder", () => {
+  const organic = [
+    { href: "/goto?url=a", displayed_link: "https://a.com › x" },
+    { href: "/goto?url=b", displayed_link: undefined },
+  ];
+  const refs = [{ href: "/goto?url=c", origin: "https://c.com" }, { href: undefined }, { href: "/goto?url=d" }];
+
+  it("goes down the page by default", () => {
+    expect(resolveOrder(organic, refs, true)).toEqual([0, 1, 2, 4]);
+    expect(resolveOrder(organic, refs, false)).toEqual([]);
+  });
+
+  it('"sources": unknown sources, then known ones, then results without a visible site', () => {
+    expect(resolveOrder(organic, refs, "sources")).toEqual([4, 2, 1]);
+  });
+
+  it("only accepts the documented values", () => {
+    expect(normalizeParams({ q: "x", resolve_links: "sources" }).resolve_links).toBe("sources");
+    expect(() => normalizeParams({ q: "x", resolve_links: "all" as never })).toThrow(/resolve_links/);
   });
 });

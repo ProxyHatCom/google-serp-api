@@ -1,5 +1,5 @@
 import { parseHTML } from "linkedom";
-import { OVERVIEW_FOOTER } from "./overview.js";
+import { OVERVIEW_FOOTER, OVERVIEW_ROOT, readOverviewState } from "./overview.js";
 
 /** What kind of page Google returned. */
 export type PageKind = "serp" | "sorry" | "consent" | "unknown";
@@ -21,13 +21,15 @@ export interface RawReference {
   source?: string;
   snippet?: string;
   href?: string;
+  /** Origin of the source's site, as far as the card itself tells (its icon or its label). */
+  origin?: string;
 }
 
 export interface ParsedSerp {
   kind: PageKind;
   organic: RawOrganic[];
   /** `complete` is false when the page was read before Google finished writing the answer. */
-  aiOverview?: { text: string; references: RawReference[]; complete: boolean };
+  aiOverview?: { text: string; references: RawReference[]; complete: boolean; missing: number };
   relatedQuestions: string[];
   relatedSearches: string[];
   location?: string;
@@ -120,10 +122,10 @@ function isInternal(href: string): boolean {
 }
 
 function aiOverviewRoot(doc: Document): El | null {
-  const tagged = doc.querySelector('[data-dvz-sf="aio"]');
+  const tagged = doc.querySelector(OVERVIEW_ROOT);
   if (tagged) return tagged;
   const heading = Array.from(doc.querySelectorAll('[role="heading"],h1,h2')).find(
-    (h) => inlineText(h) === "AI Overview",
+    (h) => inlineText(h) === "AI Overview" && !h.closest("[data-initq]"),
   );
   if (!heading) return null;
   // Climb to the first ancestor that holds more than the header itself.
@@ -169,7 +171,7 @@ const AD_LINK = 'a[data-aavs], a[data-rw], a[href*="/aclk?"], a[href*="googleads
 /**
  * Ad blocks Google puts inside the overview ("Sponsored", "You might consider these options:").
  * Found by their ad links, not by the label, which is translated. From each ad link we climb to
- * the largest box that still holds nothing but ads and their short heading.
+ * the largest box that still holds nothing but ads and their one short heading.
  */
 function overviewAds(root: El): El[] {
   const onlyAds = (el: El): boolean => {
@@ -181,13 +183,31 @@ function overviewAds(root: El): El[] {
       (x) => !x.matches(AD_LINK) && !x.querySelector(AD_LINK) && !x.closest("[data-text-ad]") && !isGoogleHelp(x),
     );
   };
+  const texts = (nodes: Node[]) =>
+    nodes.filter((n) => (n.nodeType === 1 ? inlineText(n as El) : n.nodeType === 3 ? (n.textContent ?? "").trim() : ""));
   const blocks: El[] = [];
   for (const ad of Array.from(root.querySelectorAll(AD_LINK))) {
     if (blocks.some((b) => b.contains(ad))) continue;
     let box: El = ad;
     // Each streamed part of the answer sits in its own `sdh_…` box: an ad never reaches past its own.
+    let heading = false;
     while (!/^sdh_/.test(box.id) && box.parentElement && box.parentElement !== root && onlyAds(box.parentElement)) {
-      box = box.parentElement;
+      const parent: El = box.parentElement;
+      const kids = Array.from(parent.childNodes);
+      const at = kids.indexOf(box);
+      const plain = (n: Node) => n.nodeType !== 1 || !((n as El).matches(AD_LINK) || (n as El).querySelector(AD_LINK));
+      const before = texts(kids.slice(0, at)).filter(plain);
+      const after = texts(kids.slice(at + 1)).filter(plain);
+      // The link itself is often an empty overlay: the text next to it is the ad. Once the box has
+      // text, the only other text that still belongs to the ad is one short heading above it.
+      if (inlineText(box)) {
+        const isHeading =
+          !heading && before.length === 1 && before[0]!.nodeType === 1 && !/^(P|LI)$/i.test(parent.tagName) &&
+          inlineText(before[0] as El).length <= 100 && !/[.!?。]$/.test(inlineText(before[0] as El));
+        if (after.length || (before.length && !isHeading)) break;
+      }
+      if (before.length) heading = true;
+      box = parent;
     }
     blocks.push(box);
   }
@@ -200,7 +220,8 @@ function isGoogleHelp(el: El): boolean {
 }
 
 function parseAiOverview(root: El): ParsedSerp["aiOverview"] {
-  const complete = Boolean(root.querySelector(OVERVIEW_FOOTER));
+  // An overview found by its heading alone has unknown markup: nothing says it is unfinished.
+  const complete = !root.matches(OVERVIEW_ROOT) || Boolean(root.querySelector(OVERVIEW_FOOTER));
   const ads = overviewAds(root);
   const inAd = (el: El): boolean => ads.some((b) => b.contains(el));
   // Answer bullets that carry a citation link are part of the copyable answer (data-sfc-cp on the
@@ -231,14 +252,15 @@ function parseAiOverview(root: El): ParsedSerp["aiOverview"] {
     }
     if (!title || seen.has(href)) continue;
     seen.add(href);
-    references.push({ title, source, snippet: rest.join(" ").trim() || undefined, href: href || undefined });
+    references.push({ title, source, snippet: rest.join(" ").trim() || undefined, href: href || undefined, origin: cardOrigin(li, source) });
   }
   const refSet = new Set<Element>(refItems);
   const lines = blockText(
     root,
-    // Citation chips and copy-excluded UI carry data-ignore-copy; reference cards are listed separately.
+    // Whatever Google keeps out of the copied answer carries data-ignore-copy, with or without a
+    // value: citation chips, video cards, toasts, the source panel. Reference cards are listed separately.
     // The footer holds the disclaimer, copy buttons and the hidden feedback form.
-    (el) => refSet.has(el) || ads.includes(el) || el.matches(OVERVIEW_FOOTER) || el.getAttribute("role") === "dialog" || el.getAttribute("data-ignore-copy") === "true" ||
+    (el) => refSet.has(el) || ads.includes(el) || el.matches(OVERVIEW_FOOTER) || el.getAttribute("role") === "dialog" || el.hasAttribute("data-ignore-copy") ||
       isOverviewChrome(el),
   )
     .replace(/\s*\[Highlight (start|end)\]\s*/g, " ")
@@ -256,7 +278,32 @@ function parseAiOverview(root: El): ParsedSerp["aiOverview"] {
   const end = lines.findIndex((l) => AIO_DISCLAIMER.test(l));
   const text = (end >= 0 ? lines.slice(0, end) : lines).join("\n");
   if (!text && references.length === 0) return undefined;
-  return { text, references, complete };
+  const { missing } = readOverviewState({ root: OVERVIEW_ROOT, footer: OVERVIEW_FOOTER }, root.ownerDocument);
+  return { text, references, complete, missing };
+}
+
+/**
+ * The site behind a source card without opening its redirect. Google loads most site icons by the
+ * site's address (`faviconV2?url=https://example.com`); video and forum cards name the platform.
+ */
+function cardOrigin(card: El, label?: string): string | undefined {
+  for (const img of Array.from(card.querySelectorAll("img"))) {
+    for (const attr of ["src", "data-src"]) {
+      const v = img.getAttribute(attr) ?? "";
+      if (!/^https:\/\/[^/]+\/(faviconV2|s2\/favicons)\?/.test(v)) continue;
+      let params: URLSearchParams;
+      try {
+        params = new URL(v).searchParams;
+      } catch {
+        continue;
+      }
+      const site = originFromBreadcrumb(params.get("url") ?? params.get("domain_url") ?? params.get("domain") ?? undefined);
+      if (site) return site;
+    }
+  }
+  if (/^YouTube\s*·\s*\S/.test(label ?? "")) return "https://www.youtube.com";
+  if (/^Reddit\s*·\s*(r|u)\//.test(label ?? "")) return "https://www.reddit.com";
+  return undefined;
 }
 
 function originFromBreadcrumb(displayed?: string): string | undefined {
@@ -330,7 +377,7 @@ export function parseSerp(html: string, url = ""): ParsedSerp {
     const cite = a.querySelector("cite") ?? block.querySelector("cite");
     const citeText = cite ? inlineText(cite) : "";
     // Social results (Medium, Reddit…) put "1 like · 2 years ago" where the URL breadcrumb usually is.
-    const displayed = /^(https?:\/\/|[\w-]+(\.[\w-]+)+)/.test(citeText) ? citeText : undefined;
+    const displayed = /^(https?:\/\/|[\w-]+(\.[\w-]+)*\.[a-z][\w-]+(?=$|[\s›/:]))/i.test(citeText) ? citeText : undefined;
     const sourceEl = a.querySelector(".VuuXrf");
     let source = sourceEl ? inlineText(sourceEl) : textWithout(a, [h3, ...(cite ? [cite] : [])]);
     if (citeText && source.endsWith(citeText)) source = source.slice(0, -citeText.length).trim();
