@@ -53,7 +53,7 @@ $ npx google-serp-api "best python library for web scraping" --num 3 --json
 
 You need Node 20+ and Google Chrome (or run `npx patchright install chrome`). On a server without a screen install Xvfb (`apt install xvfb`) — or just use Docker.
 
-**1. Get a proxy.** Google refuses almost every datacenter IP, so from a VPS or cloud you need residential ones. Any HTTP proxy works (`PROXY_URL`); with [ProxyHat](https://proxyhat.com/?ref=google-serp-api) you get residential IPs in 150+ countries, and the tool switches exits and targets countries for you:
+**1. Get a proxy.** Google refuses almost every datacenter IP, so from a VPS or cloud you need residential ones. Any HTTP proxy works (`PROXY_URL`); with [ProxyHat](https://proxyhat.com/?utm_source=github&utm_medium=referral&utm_campaign=google-serp-api) you get residential IPs in 150+ countries, and the tool switches exits and targets countries for you:
 
 ```bash
 export PROXYHAT_API_KEY=...            # or PROXYHAT_USERNAME + PROXYHAT_PASSWORD
@@ -155,8 +155,8 @@ await closeBrowsers();
 
 ## Running at scale
 
-From one IP Google lets you do a handful of searches. Rank tracking, AI Overview monitoring or an agent that searches all day needs a pool of residential IPs that rotate per search and can be placed in any country, region or city. That is what [ProxyHat](https://proxyhat.com/?ref=google-serp-api) sells: residential proxies in 150+ countries, paid per GB. Set `PROXYHAT_API_KEY` and the tool handles exits, sticky sessions and country targeting itself.
+From one IP Google lets you do a handful of searches. Rank tracking, AI Overview monitoring or an agent that searches all day needs a pool of residential IPs that rotate per search and can be placed in any country, region or city. That is what [ProxyHat](https://proxyhat.com/?utm_source=github&utm_medium=referral&utm_campaign=google-serp-api) sells: residential proxies in 150+ countries, paid per GB. Set `PROXYHAT_API_KEY` and the tool handles exits, sticky sessions and country targeting itself.
 
 ## License
 
-MIT © [ProxyHat](https://proxyhat.com/?ref=google-serp-api). Not affiliated with Google.
+MIT © [ProxyHat](https://proxyhat.com/?utm_source=github&utm_medium=referral&utm_campaign=google-serp-api). Not affiliated with Google.
